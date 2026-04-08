@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-white">
+        <h4 class="mb-0">Create New Order</h4>
+    </div>
+    <div class="card-body">
+        <form method="POST" id="orderForm">
+            <h5>Customer Details</h5>
+            <div class="row mb-4">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Customer Name *</label>
+                    <input type="text" name="customer_name" class="form-control" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Customer Email</label>
+                    <input type="email" name="customer_email" class="form-control">
+                </div>
+            </div>
+            
+            <h5>Products</h5>
+            <div id="products-container">
+                <div class="product-row row mb-3">
+                    <div class="col-md-6">
+                        <select name="product_id[]" class="form-control" required>
+                            <option value="">Select Product</option>
+                            {% for product in products %}
+                            <option value="{{ product.id }}" data-price="{{ product.price }}" data-stock="{{ product.stock_quantity }}">
+                                {{ product.name }} (Stock: {{ product.stock_quantity }}) - ₹{{ product.price }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <input type="number" name="quantity[]" class="form-control quantity" placeholder="Quantity" required>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-danger remove-product">Remove</button>
+                    </div>
+                </div>
+            </div>
+            
+            <button type="button" class="btn btn-secondary mb-3" id="add-product">
+                <i class="bi bi-plus"></i> Add Another Product
+            </button>
+            
+            <div class="mt-3">
+                <button type="submit" class="btn btn-gradient">Create Order</button>
+                <a href="{{ url_for('orders.list_orders') }}" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.getElementById('add-product').addEventListener('click', function() {
+    const container = document.getElementById('products-container');
+    const newRow = container.children[0].cloneNode(true);
+    newRow.querySelectorAll('input, select').forEach(input => input.value = '');
+    container.appendChild(newRow);
+});
+
+document.addEventListener('click', function(e) {
+    if(e.target.classList.contains('remove-product')) {
+        if(document.querySelectorAll('.product-row').length > 1) {
+            e.target.closest('.product-row').remove();
+        } else {
+            alert('At least one product is required');
+        }
+    }
+});
+</script>
+{% endblock %}

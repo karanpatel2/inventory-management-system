@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-white">
+        <h4 class="mb-0">📋 Review Extracted Data</h4>
+        <p class="text-muted mb-0">Please verify and edit the extracted information before confirming</p>
+    </div>
+    <div class="card-body">
+        <form id="reviewForm">
+            <h5>Customer Information</h5>
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <label class="form-label">Customer Name *</label>
+                    <input type="text" id="customer_name" class="form-control" value="{{ ocr_record.extracted_data.customer_name if ocr_record.extracted_data else '' }}" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Customer Email</label>
+                    <input type="email" id="customer_email" class="form-control" value="{{ ocr_record.extracted_data.customer_email if ocr_record.extracted_data else '' }}">
+                </div>
+            </div>
+            
+            <h5>Products</h5>
+            <div id="products-container">
+                {% if ocr_record.extracted_data and ocr_record.extracted_data.products %}
+                    {% for item in ocr_record.extracted_data.products %}
+                    <div class="product-row row mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label small">Product Name</label>
+                            <input type="text" class="form-control product-name" value="{{ item.name }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small">Quantity</label>
+                            <input type="number" class="form-control quantity" value="{{ item.quantity }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small">Price (₹)</label>
+                            <input type="number" step="0.01" class="form-control price" value="{{ item.price }}" required>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small">&nbsp;</label>
+                            <button type="button" class="btn btn-danger remove-product form-control">×</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="alert alert-warning">No products extracted. Please add manually.</div>
+                    <div class="product-row row mb-3">
+                        <div class="col-md-5">
+                            <input type="text" class="form-control product-name" placeholder="Product Name" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" class="form-control quantity" placeholder="Quantity" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" step="0.01" class="form-control price" placeholder="Price" required>
+                        </div>
+                        <div class="col-md-1">
+                            <button type="button" class="btn btn-danger remove-product">×</button>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+            
+            <button type="button" class="btn btn-secondary mb-3" id="add-product">
+                <i class="bi bi-plus"></i> Add Another Product
+            </button>
+            
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle"></i>
+                <strong>Please verify:</strong> Make sure all product names, quantities, and prices are correct before confirming.
+            </div>
+            
+            <div class="mt-3">
+                <button type="button" class="btn btn-gradient" id="confirmBtn">Confirm & Create Order</button>
+                <a href="{{ url_for('ocr.upload_page') }}" class="btn btn-secondary">Upload New File</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    document.getElementById('add-product').addEventListener('click', function() {
+        const container = document.getElementById('products-container');
+        const newRow = document.createElement('div');
+        newRow.className = 'product-row row mb-3';
+        newRow.innerHTML = `
+            <div class="col-md-5">
+                <input type="text" class="form-control product-name" placeholder="Product Name" required>
+            </div>
+            <div class="col-md-3">
+                <input type="number" class="form-control quantity" placeholder="Quantity" required>
+            </div>
+            <div class="col-md-3">
+                <input type="number" step="0.01" class="form-control price" placeholder="Price" required>
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-danger remove-product">×</button>
+            </div>
+        `;
+        container.appendChild(newRow);
+    });
+    
+    document.addEventListener('click', function(e) {
+        if(e.target.classList.contains('remove-product')) {
+            if(document.querySelectorAll('.product-row').length > 1) {
+                e.target.closest('.product-row').remove();
+            } else {
+                alert('At least one product is required');
+            }
+        }
+    });
+    
+    document.getElementById('confirmBtn').addEventListener('click', function() {
+        const products = [];
+        const rows = document.querySelectorAll('.product-row');
+        
+        for(let row of rows) {
+            const productName = row.querySelector('.product-name').value;
+            const quantity = row.querySelector('.quantity').value;
+            const price = row.querySelector('.price').value;
+            
+            if(!productName || !quantity || !price) {
+                alert('Please fill all product fields');
+                return;
+            }
+            
+            // Find matching product from database
+            let productId = null;
+            {% for product in products %}
+                if(productName.toLowerCase().includes('{{ product.name.lower() }}') || 
+                   '{{ product.name.lower() }}'.includes(productName.toLowerCase())) {
+                    productId = {{ product.id }};
+                }
+            {% endfor %}
+            
+            if(!productId) {
+                alert('Product "' + productName + '" not found in database. Please add it first.');
+                return;
+            }
+            
+            products.push({
+                product_id: productId,
+                name: productName,
+                quantity: parseInt(quantity),
+                price: parseFloat(price)
+            });
+        }
+        
+        const data = {
+            customer_name: document.getElementById('customer_name').value,
+            customer_email: document.getElementById('customer_email').value,
+            items: products
+        };
+        
+        if(!data.customer_name) {
+            alert('Please enter customer name');
+            return;
+        }
+        
+        fetch('/ocr/confirm/{{ ocr_record.id }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if(data.success) {
+                alert('Order created successfully!');
+                window.location.href = '/orders/view/' + data.order_id;
+            } else {
+                alert('Failed to create order: ' + data.error);
+            }
+        })
+        .catch(error => {
+            alert('Error: ' + error);
+        });
+    });
+</script>
+{% endblock %}
